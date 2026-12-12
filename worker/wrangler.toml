@@ -1,0 +1,12 @@
+name = "harazimiyya-gallery-api"
+main = "worker.js"
+compatibility_date = "2026-12-11"
+
+[[kv_namespaces]]
+binding = "GALLERY_ASSETS"
+id = "e2623ea016a741c0b53688fb0d7738bd"
+
+[vars]
+CLOUDINARY_CLOUD_NAME = "vtfxzthy"
+ALLOWED_ORIGIN = "*"
+ASSET_FOLDER = "harazimiyya-gallery"

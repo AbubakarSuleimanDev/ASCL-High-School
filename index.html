@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Immersive visual archive of Harazimiyya.">
+  <title>Harazimiyya — Feed</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Added Inter for clean UI text, kept DM Serif for emotional impact -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- Desktop Header -->
+  <header class="header glass">
+    <a class="brand" href="#top">
+    <span class="brand-mark">H</span>
+    <span class="brand-type">
+      <b>HARAZIMIYYA</b>
+      <small>COMMUNITY GALLERY</small>
+    </span>
+  </a>
+    <nav class="nav">
+      <a class="nav-active" href="#gallery">Feed</a>
+      <a href="#about">About</a>
+    </nav>
+    <button class="button button-primary" id="openUploadTop" type="button">Post <span>＋</span></button>
+  </header>
+
+    <!-- Mobile Top Bar (Replaces Hero on mobile) -->
+  <header class="mobile-top-bar">
+    <div class="brand">
+      <span class="brand-mark">H</span>
+      <span class="brand-type"><b>HARAZIMIYYA</b></span>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Removed -->
+
+    <section class="gallery-section" id="gallery">
+      <!-- Toolbar is now the FIRST thing in the main content -->
+      <div class="toolbar">
+        <div class="filters glass-pill" role="group">
+          <button class="filter active" data-filter="all" type="button">All</button>
+          <button class="filter" data-filter="image" type="button">Photos</button>
+          <button class="filter" data-filter="video" type="button">Videos</button>
+        </div>
+        <label class="search glass-pill">
+          <span aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Search..." aria-label="Search moments">
+        </label>
+      </div>
+
+      <div class="gallery-grid" id="galleryGrid" aria-live="polite">
+        <div class="loading"><span class="spinner"></span></div>
+      </div>
+      
+      <div class="empty hidden" id="emptyState">
+        <h3>No moments found</h3>
+        <p>Try another search, or post the first one.</p>
+        <button class="button button-primary" id="emptyUpload" type="button">Post a moment</button>
+      </div>
+      
+      <div class="gallery-bottom">
+        <span id="resultCount">LOADING FEED</span>
+      </div>
+    </section>
+
+    <section class="about" id="about">
+      <h2>Community is made<br>of shared memories.</h2>
+      <p>This archive celebrates the gatherings, learning, service and everyday connections that make a community.</p>
+    </section>
+  </main>
+
+
+  <!-- Mobile Bottom Navigation (App Feel) -->
+  <nav class="mobile-nav glass">
+    <a href="#gallery" class="active">Home</a>
+    <a href="#" id="openUploadMobile" class="nav-upload-btn"><span>＋</span></a>
+    <a href="#about">Info</a>
+  </nav>
+
+  <!-- Upload Modal -->
+  <dialog class="upload-dialog" id="uploadDialog">
+    <form id="uploadForm" class="dialog-card">
+      <div class="dialog-head">
+        <h2>New Post</h2>
+        <button class="close" id="closeUpload" type="button" aria-label="Close">×</button>
+      </div>
+      
+      <label class="field-label" for="uploaderName">Your Name</label>
+      <input class="field" id="uploaderName" maxlength="48" placeholder="Credit" required>
+      
+      <label class="field-label" for="mediaTitle">Title</label>
+      <input class="field" id="mediaTitle" maxlength="80" placeholder="Optional">
+      
+      <label class="field-label" for="mediaCaption">Caption</label>
+      <textarea class="field textarea" id="mediaCaption" maxlength="240" rows="2" placeholder="Optional"></textarea>
+      
+      <label class="dropzone" id="dropzone" for="mediaFile">
+        <span class="upload-icon">↑</span>
+        <b id="fileLabel">Select Media</b>
+        <small>Max 50 MB</small>
+        <input id="mediaFile" type="file" accept="image/*,video/mp4,video/webm" hidden>
+      </label>
+      
+      <div class="file-picked hidden" id="filePicked"></div>
+      
+      <div class="progress-wrap hidden" id="progressWrap">
+        <div><span id="progressText">Uploading…</span><b id="progressPercent">0%</b></div>
+        <span class="progress-track"><i id="progressBar"></i></span>
+      </div>
+      
+      <div class="dialog-actions">
+        <button class="button button-primary" id="uploadButton" type="submit">Post</button>
+        <button class="button button-quiet" id="cancelUpload" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Viewer Modal -->
+  <dialog class="viewer-dialog" id="viewerDialog">
+    <button class="viewer-close" id="closeViewer" aria-label="Close viewer" type="button">×</button>
+    <div class="viewer-media" id="viewerMedia"></div>
+    <div class="viewer-info">
+      <div>
+        <h2 id="viewerTitle"></h2>
+        <p id="viewerCaption"></p>
+        <small id="viewerByline"></small>
+      </div>
+      <div class="viewer-tools">
+        <button id="deleteItem" class="button button-delete hidden" type="button">Delete</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
+</body>
+</html>

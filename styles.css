@@ -1,0 +1,322 @@
+/* ==========================================================================
+   TOP-NOTCH DESIGN SYSTEM
+   ========================================================================== */
+:root {
+  --bg: #050505; 
+  --surface: #121212;
+  --surface-hover: #1a1a1a;
+  --text-main: #ffffff;
+  --text-muted: #888888;
+  --accent: #e5c158;
+  --glass-bg: rgba(5, 5, 5, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --serif: "DM Serif Display", serif;
+  --sans: "Inter", sans-serif;
+  --transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+  --nav-height: 70px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text-main);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  padding-bottom: calc(var(--nav-height) + 20px); 
+}
+
+/* Hide Scrollbars for Native App Feel */
+body::-webkit-scrollbar { display: none; }
+body { -ms-overflow-style: none; scrollbar-width: none; }
+.dialog-card::-webkit-scrollbar { display: none; }
+.dialog-card { -ms-overflow-style: none; scrollbar-width: none; }
+
+h1, h2, h3 { font-family: var(--serif); font-weight: 400; }
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+.hidden { display: none !important; }
+
+.glass-pill {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 99px;
+}
+
+/* ==========================================================================
+   PREMIUM HEADER
+   ========================================================================== */
+.header {
+  position: fixed; top: 0; left: 0; right: 0; height: 80px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6%; z-index: 100;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.mobile-top-bar {
+  display: none; 
+  padding: 15px 6%; 
+  background: var(--bg);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.brand { display: flex; align-items: center; gap: 16px; }
+.brand-mark {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: linear-gradient(135deg, #e5c158, #b39141);
+  color: #050505;
+  display: grid; place-items: center; 
+  font: 22px var(--serif);
+  box-shadow: 0 4px 15px rgba(229, 193, 88, 0.2);
+}
+.brand-type b { 
+  font-size: 14px; letter-spacing: 0.25em; font-weight: 700; text-transform: uppercase;
+}
+.brand-type small {
+  display: block; font-size: 10px; color: var(--text-muted);
+  letter-spacing: 0.1em; margin-top: 2px;
+}
+
+.nav { display: flex; gap: 40px; }
+.nav a { font-size: 13px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); transition: var(--transition); }
+.nav a:hover, .nav a.nav-active { color: var(--text-main); }
+
+.button {
+  padding: 12px 28px; border-radius: 99px; font-size: 14px; font-weight: 600;
+  transition: var(--transition); display: inline-flex; align-items: center; gap: 8px;
+}
+.button-primary { background: var(--text-main); color: var(--bg); }
+.button-primary:hover { transform: scale(1.05); background: var(--accent); color: var(--bg); }
+.button-quiet { color: var(--text-muted); }
+.button-quiet:hover { color: var(--text-main); }
+.button-delete { background: rgba(255, 59, 48, 0.1); color: #ff453a; }
+
+/* ==========================================================================
+   PREMIUM GRID & TOOLBAR
+   ========================================================================== */
+.gallery-section { 
+  padding: 130px 6% 80px; 
+  max-width: 1400px; /* Constrains the feed so cards don't stretch infinitely */
+  margin: 0 auto; 
+}
+
+.toolbar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 30px; 
+  position: sticky; 
+  top: 80px; 
+  z-index: 50;
+  background: var(--bg); 
+  padding: 15px 0;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.filters { display: flex; gap: 8px; }
+.filter {
+  padding: 10px 20px; border-radius: 99px; font-size: 13px; font-weight: 600;
+  color: var(--text-muted); transition: var(--transition);
+}
+.filter.active { background: var(--text-main); color: var(--bg); }
+.filter:hover:not(.active) { color: var(--text-main); background: var(--surface-hover); }
+
+.search { display: flex; align-items: center; padding: 0 20px; height: 44px; width: 300px; gap: 10px; color: var(--text-muted); }
+.search input {
+  width: 100%; background: none; border: none; outline: none;
+  color: var(--text-main); font-size: 14px;
+}
+
+/* ==========================================================================
+   THE FIX: PREMIUM CSS GRID
+   ========================================================================== */
+.gallery-grid {
+  display: grid;
+  /* Creates a perfectly balanced grid that auto-fills */
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 24px;
+  min-height: 50vh;
+}
+
+.media-card {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--surface);
+  /* Enforces a perfect 4:5 portrait ratio */
+  aspect-ratio: 4 / 5;
+  transform: translateZ(0); 
+  box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.media-card:hover {
+  transform: translateY(-6px);
+}
+
+.media-thumb {
+  width: 100%; height: 100%;
+}
+
+.media-thumb img, .media-thumb video {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 0.7s ease;
+}
+
+.media-card:hover .media-thumb img {
+  transform: scale(1.05);
+}
+
+.card-overlay {
+  position: absolute; inset: 0;
+  background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.2) 50%, transparent 100%);
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 24px; 
+  pointer-events: none;
+}
+
+.card-copy h3 { 
+  font: 600 20px/1.2 var(--sans); 
+  margin-bottom: 6px; 
+  text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+}
+.card-copy p { 
+  font-size: 13px; color: #d4d4d8; letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   ABOUT SECTION
+   ========================================================================== */
+.about { 
+  padding: 100px 6%; 
+  background: var(--surface); 
+  border-top: 1px solid var(--glass-border);
+  text-align: center;
+}
+.about h2 { font-size: 42px; margin-bottom: 20px; }
+.about p { color: var(--text-muted); font-size: 16px; line-height: 1.8; max-width: 600px; margin: 0 auto; }
+
+/* ==========================================================================
+   MOBILE NAVIGATION
+   ========================================================================== */
+.mobile-nav { display: none; }
+
+/* ==========================================================================
+   MODALS
+   ========================================================================== */
+.upload-dialog, .viewer-dialog { 
+  border: none; background: transparent; padding: 0; 
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0;
+}
+
+.upload-dialog::backdrop, .viewer-dialog::backdrop { 
+  background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+
+.dialog-card {
+  background: var(--surface); padding: 40px; border-radius: 24px;
+  width: min(480px, calc(100vw - 40px)); border: 1px solid var(--glass-border);
+  color: var(--text-main); max-height: 90vh; overflow-y: auto;
+}
+
+.dialog-head { display: flex; justify-content: space-between; margin-bottom: 25px; }
+.dialog-head h2 { font-size: 28px; }
+.close { font-size: 28px; color: var(--text-muted); transition: var(--transition); }
+.close:hover { color: var(--text-main); transform: rotate(90deg); }
+
+.field-label { display: block; font-size: 12px; font-weight: 600; margin: 20px 0 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.field {
+  width: 100%; background: var(--bg); border: 1px solid var(--glass-border);
+  padding: 16px; border-radius: 12px; color: var(--text-main); font-size: 14px;
+  transition: var(--transition);
+}
+.field:focus { outline: none; border-color: var(--text-muted); }
+.textarea { resize: vertical; min-height: 100px; }
+
+.dropzone {
+  margin-top: 25px; border: 2px dashed var(--glass-border); border-radius: 16px;
+  padding: 40px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  cursor: pointer; text-align: center; transition: var(--transition);
+}
+.dropzone:hover { border-color: var(--accent); background: var(--surface-hover); }
+.upload-icon {
+  width: 48px; height: 48px; background: var(--bg); border-radius: 50%;
+  display: grid; place-items: center; font-size: 24px; color: var(--accent);
+}
+.dropzone small { color: var(--text-muted); font-size: 12px; }
+
+.progress-wrap { margin-top: 25px; }
+.progress-wrap > div { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px; font-weight: 600; }
+.progress-track { height: 8px; background: var(--bg); border-radius: 99px; display: block; overflow: hidden; }
+.progress-track i { height: 100%; background: var(--accent); display: block; transition: width 0.2s; }
+.dialog-actions { margin-top: 35px; display: flex; justify-content: flex-end; gap: 15px; }
+
+/* Viewer Dialog */
+.viewer-dialog {
+  width: min(1100px, 95vw); height: min(850px, 90vh);
+  background: #000; display: flex; flex-direction: column;
+  border-radius: 20px; overflow: hidden;
+}
+.viewer-close {
+  position: absolute; top: 20px; right: 20px; z-index: 10;
+  width: 44px; height: 44px; border-radius: 50%;
+  background: rgba(255,255,255,0.1); backdrop-filter: blur(10px);
+  font-size: 24px; display: grid; place-items: center; color: white; transition: var(--transition);
+}
+.viewer-close:hover { background: rgba(255,255,255,0.25); }
+.viewer-media { flex: 1; display: grid; place-items: center; padding: 30px; overflow: hidden; }
+.viewer-media img, .viewer-media video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-info { padding: 30px; background: var(--surface); display: flex; justify-content: space-between; align-items: flex-end; }
+.viewer-info h2 { font-size: 24px; margin-bottom: 10px; }
+.viewer-info p { color: var(--text-muted); font-size: 15px; margin-bottom: 10px; }
+.viewer-info small { color: #666; font-size: 13px; }
+
+/* ==========================================================================
+   RESPONSIVE (MOBILE)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .header { display: none; } 
+  .mobile-top-bar { display: flex; }
+  
+  .gallery-section { padding: 20px 4% 80px; }
+  .toolbar { flex-direction: column; align-items: stretch; gap: 15px; top: 0; padding: 15px 0; }
+  .search { width: 100%; }
+  .filters { justify-content: space-between; }
+  .filter { flex: 1; text-align: center; }
+
+  .gallery-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .media-card { border-radius: 12px; }
+  .card-overlay { padding: 16px; }
+  .card-copy h3 { font-size: 16px; }
+  .card-copy p { font-size: 11px; }
+
+  .mobile-nav {
+    display: flex; position: fixed; bottom: 0; left: 0; right: 0; height: var(--nav-height);
+    justify-content: space-around; align-items: center; z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface); border-top: 1px solid var(--glass-border);
+  }
+  .mobile-nav a { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+  .mobile-nav a.active { color: var(--text-main); }
+  
+  .nav-upload-btn {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: var(--text-main); color: var(--bg) !important;
+    display: grid; place-items: center; font-size: 24px;
+    box-shadow: 0 4px 15px rgba(255,255,255,0.2);
+    transform: translateY(-20px);
+  }
+
+  .viewer-media { padding: 15px; }
+  .viewer-info { flex-direction: column; align-items: flex-start; gap: 20px; padding: 20px; }
+  .dialog-card { padding: 25px; }
+}
+
+dialog:not([open]) { display: none !important; }
+dialog[open] { display: flex; }
