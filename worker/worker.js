@@ -32,21 +32,27 @@ export default {
     const url = new URL(request.url);
     try {
       if (request.method === 'GET' && url.pathname === '/api/gallery') {
+        console.info('[Cruise Republic Worker] Gallery catalogue requested.');
         const listed = await env.GALLERY_ASSETS.list({ prefix: 'asset:', limit: 1000 });
         const items = (await Promise.all(listed.keys.map(k => env.GALLERY_ASSETS.get(k.name, 'json')))).filter(Boolean).sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+        console.info('[Cruise Republic Worker] Gallery catalogue loaded:', { listed: listed.keys.length, validRecords: items.length });
         return response({ items }, 200, origin);
       }
       if (request.method === 'POST' && url.pathname === '/api/register') {
         const body = await request.json();
         const publicId = normalizePublicId(cleanText(body.publicId, 200)); const resourceType = body.resourceType;
-        if (!validPublicId(publicId) || !['image','video'].includes(resourceType) || typeof body.ownerToken !== 'string' || body.ownerToken.length < 40) return response({ message: 'Invalid upload details.' }, 400, origin);
+        console.info('[Cruise Republic Worker] Registration requested:', { publicId, resourceType, ownerTokenLength: typeof body.ownerToken === 'string' ? body.ownerToken.length : 0 });
+        if (!validPublicId(publicId) || !['image','video'].includes(resourceType) || typeof body.ownerToken !== 'string' || body.ownerToken.length < 40) {
+          console.warn('[Cruise Republic Worker] Registration rejected: invalid upload details.', { publicIdValid: validPublicId(publicId), resourceType, ownerTokenLength: typeof body.ownerToken === 'string' ? body.ownerToken.length : 0 });
+          return response({ message: 'Invalid upload details.' }, 400, origin);
+        }
         const lookup = await cloudinaryAsset(env, resourceType, publicId);
-        if (lookup.error) return response({ message: lookup.error }, 502, origin);
+        if (lookup.error) { console.error('[Cruise Republic Worker] Cloudinary verification failed:', lookup.error); return response({ message: lookup.error }, 502, origin); }
         const asset = lookup.asset;
         const expectedFolder = env.ASSET_FOLDER || 'harazimiyya-gallery';
-        if (!asset) return response({ message: 'Cloudinary could not find this upload.' }, 400, origin);
-        if (asset.resource_type !== resourceType) return response({ message: `Cloudinary reports this upload as ${asset.resource_type}, not ${resourceType}.` }, 400, origin);
-        if (asset.asset_folder !== expectedFolder) return response({ message: `Cloudinary asset folder is "${asset.asset_folder || ''}"; expected "${expectedFolder}".` }, 400, origin);
+        if (!asset) { console.warn('[Cruise Republic Worker] Cloudinary asset not found:', publicId); return response({ message: 'Cloudinary could not find this upload.' }, 400, origin); }
+        if (asset.resource_type !== resourceType) { console.warn('[Cruise Republic Worker] Resource type mismatch:', { expected: resourceType, actual: asset.resource_type }); return response({ message: `Cloudinary reports this upload as ${asset.resource_type}, not ${resourceType}.` }, 400, origin); }
+        if (asset.asset_folder !== expectedFolder) { console.warn('[Cruise Republic Worker] Asset folder mismatch:', { actual: asset.asset_folder || '', expected: expectedFolder }); return response({ message: `Cloudinary asset folder is "${asset.asset_folder || ''}"; expected "${expectedFolder}".` }, 400, origin); }
         const record = {
           publicId, resourceType, secureUrl: asset.secure_url,
           thumbnailUrl: resourceType === 'video' ? asset.secure_url.replace('/video/upload/','/video/upload/so_0/').replace(/\.(mp4|webm)(\?.*)?$/i, '.jpg') : asset.secure_url,
@@ -54,10 +60,12 @@ export default {
           createdAt: asset.created_at, ownerHash: await sha256(body.ownerToken)
         };
         await env.GALLERY_ASSETS.put(`asset:${publicId}`, JSON.stringify(record));
+        console.info('[Cruise Republic Worker] Asset registered successfully:', { publicId, resourceType });
         const { ownerHash, ...publicRecord } = record;
         return response({ item: publicRecord }, 201, origin);
       }
       if (request.method === 'POST' && url.pathname === '/api/delete') {
+        console.info('[Cruise Republic Worker] Delete request received.');
         const body = await request.json(); const publicId = normalizePublicId(cleanText(body.publicId, 200)); const resourceType = body.resourceType;
         if (!validPublicId(publicId) || !['image','video'].includes(resourceType) || typeof body.ownerToken !== 'string') return response({ message: 'Invalid request.' }, 400, origin);
         const key = `asset:${publicId}`; const record = await env.GALLERY_ASSETS.get(key, 'json');
@@ -69,7 +77,7 @@ export default {
       }
       return response({ message: 'Not found.' }, 404, origin);
     } catch (error) {
-      console.error('Gallery Worker error:', error);
+      console.error('[Cruise Republic Worker] Unhandled request error:', error);
       return response({ message: 'Something went wrong.' }, 500, origin);
     }
   }

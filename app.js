@@ -1,6 +1,11 @@
 (() => {
   'use strict';
   const cfg = window.GALLERY_CONFIG;
+  const LOG = '[Cruise Republic]';
+  const debug = (...args) => console.info(LOG, ...args);
+  const warn = (...args) => console.warn(LOG, ...args);
+  const errorLog = (...args) => console.error(LOG, ...args);
+  debug('Application initialized.', { apiBaseUrl: cfg?.apiBaseUrl, cloudName: cfg?.cloudName, uploadPreset: cfg?.uploadPreset });
   const $ = (id) => document.getElementById(id);
   const state = { items: [], filter: 'all', search: '', selectedFile: null, xhr: null };
   const OWNER_KEY = 'harazimiyya_owner_v1';
@@ -14,8 +19,12 @@
     setTimeout(() => node.remove(), 4000);
   }
 
-  function api(path, options={}) {
-    return fetch(`${cfg.apiBaseUrl.replace(/\/$/, '')}${path}`, { ...options, headers: { 'Content-Type':'application/json', ...(options.headers||{}) } });
+  async function api(path, options={}) {
+    const url = `${cfg.apiBaseUrl.replace(/\/$/, '')}${path}`;
+    debug('API request:', options.method || 'GET', path);
+    const response = await fetch(url, { ...options, headers: { 'Content-Type':'application/json', ...(options.headers||{}) } });
+    debug('API response:', path, response.status, response.statusText);
+    return response;
   }
 
   // ==========================================
@@ -38,20 +47,25 @@
   async function loadGallery() {
     $('galleryGrid').innerHTML = '<div class="loading"><span class="spinner"></span></div>';
     try {
-      const res = await api('/api/gallery'); 
-      const data = await res.json(); 
-      state.items = Array.isArray(data.items) ? data.items : []; 
+      const res = await api('/api/gallery');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `Gallery request failed (${res.status}).`);
+      state.items = Array.isArray(data.items) ? data.items : [];
+      debug('Gallery loaded:', { count: state.items.length, responseKeys: Object.keys(data || {}) });
       render();
     } catch (err) {
-      $('galleryGrid').innerHTML = ''; 
-      $('emptyState').classList.remove('hidden'); 
-      toast('Could not load feed.', 'error');
+      errorLog('Gallery load failed:', err);
+      $('galleryGrid').innerHTML = '';
+      $('emptyState').classList.remove('hidden');
+      $('resultCount').textContent = 'FEED UNAVAILABLE';
+      toast(err.message || 'Could not load feed.', 'error');
     }
   }
 
   function render(){
     const q = state.search.toLowerCase();
     const items = state.items.filter(item => (state.filter === 'all' || item.resourceType === state.filter) && (!q || `${item.title||''} ${item.caption||''}`.toLowerCase().includes(q)));
+    debug('Rendering gallery:', { total: state.items.length, visible: items.length, filter: state.filter });
     
     $('resultCount').textContent = `${items.length} POSTS`;
     $('galleryGrid').innerHTML = '';
@@ -68,12 +82,14 @@
       const thumb = document.createElement('div'); 
       thumb.className = 'media-thumb';
       
+      if (!item.secureUrl) { warn('Skipping media item without secureUrl:', { publicId: item.publicId, resourceType: item.resourceType }); return; }
       if (item.resourceType === 'video') {
         const video = document.createElement('video'); 
         video.src = item.secureUrl; 
         video.muted = true; 
         video.playsInline = true; 
         video.loop = true;
+        video.addEventListener('error', () => errorLog('Video failed to load:', { publicId: item.publicId, url: item.secureUrl, mediaError: video.error?.message || video.error?.code }));
         // We don't set autoplay attribute here; the IntersectionObserver handles it
         thumb.append(video);
         
@@ -82,7 +98,8 @@
         
       } else { 
         const img=document.createElement('img'); 
-        img.src=item.secureUrl; img.alt=item.title||'Photo'; img.loading='lazy'; 
+        img.src=item.secureUrl; img.alt=item.title||'Photo'; img.loading='lazy';
+        img.addEventListener('error', () => errorLog('Image failed to load:', { publicId: item.publicId, url: item.secureUrl }));
         thumb.append(img); 
       }
       
@@ -126,7 +143,11 @@
     $('deleteItem').classList.toggle('hidden', !ownerTokens[item.publicId]);
     $('deleteItem').onclick = async () => {
       if(!confirm('Delete this post?')) return;
-      await api('/api/delete', { method:'POST', body: JSON.stringify({ publicId:item.publicId, resourceType:item.resourceType, ownerToken:ownerTokens[item.publicId] }) });
+      try {
+        const response = await api('/api/delete', { method:'POST', body: JSON.stringify({ publicId:item.publicId, resourceType:item.resourceType, ownerToken:ownerTokens[item.publicId] }) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || `Delete failed (${response.status}).`);
+      } catch (err) { errorLog('Delete failed:', err); toast(err.message || 'Could not delete this post.', 'error'); return; }
       delete ownerTokens[item.publicId];
       localStorage.setItem(OWNER_KEY, JSON.stringify(ownerTokens));
       $('viewerDialog').close();
@@ -181,15 +202,25 @@
           $('progressPercent').textContent = `${p}%`;
         }, 200);
 
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/${state.selectedFile.type.startsWith('video')?'video':'image'}/upload`, { method: 'POST', body: formData });
-        const uploaded = await res.json();
+        const resourceType = state.selectedFile.type.startsWith('video') ? 'video' : 'image';
+        debug('Starting Cloudinary upload:', { name: state.selectedFile.name, type: state.selectedFile.type, size: state.selectedFile.size, resourceType });
+        const cloudinaryRes = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/${resourceType}/upload`, { method: 'POST', body: formData });
+        const uploaded = await cloudinaryRes.json();
         clearInterval(interval);
-        
-        $('progressBar').style.width = '100%';
-        $('progressPercent').textContent = '100%';
+        debug('Cloudinary upload response:', { status: cloudinaryRes.status, ok: cloudinaryRes.ok, publicId: uploaded.public_id, resourceType: uploaded.resource_type, hasSecureUrl: Boolean(uploaded.secure_url), error: uploaded.error?.message });
+        if (!cloudinaryRes.ok || !uploaded.public_id || !uploaded.secure_url) {
+          throw new Error(uploaded.error?.message || `Cloudinary upload failed (${cloudinaryRes.status}).`);
+        }
 
-        const token = crypto.randomUUID();
-        await api('/api/register', {
+        $('progressBar').style.width = '90%';
+        $('progressPercent').textContent = '90%';
+
+        // Worker requires at least 40 characters; use 32 random bytes (64 hex characters).
+        const randomBytes = new Uint8Array(32);
+        crypto.getRandomValues(randomBytes);
+        const token = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
+        debug('Registering Cloudinary asset with gallery API:', { publicId: uploaded.public_id, resourceType: uploaded.resource_type, tokenLength: token.length });
+        const registerRes = await api('/api/register', {
           method: 'POST',
           body: JSON.stringify({
             publicId: uploaded.public_id,
@@ -197,23 +228,35 @@
             ownerToken: token,
             uploader: $('uploaderName').value,
             title: $('mediaTitle').value,
-            caption: $('mediaCaption').value,
-            secureUrl: uploaded.secure_url,
-            createdAt: uploaded.created_at
+            caption: $('mediaCaption').value
           })
         });
+        const registerData = await registerRes.json();
+        debug('Gallery registration result:', { status: registerRes.status, ok: registerRes.ok, message: registerData.message, registered: Boolean(registerData.item) });
+        if (!registerRes.ok || !registerData.item) {
+          throw new Error(registerData.message || `Gallery registration failed (${registerRes.status}).`);
+        }
 
         ownerTokens[uploaded.public_id] = token;
         localStorage.setItem(OWNER_KEY, JSON.stringify(ownerTokens));
-        
+        $('progressBar').style.width = '100%';
+        $('progressPercent').textContent = '100%';
         $('uploadDialog').close();
+        $('uploadForm').reset();
+        state.selectedFile = null;
+        $('filePicked').classList.add('hidden');
+        $('fileLabel').textContent = 'Select Media';
         toast('Posted successfully!');
-        loadGallery();
+        debug('Upload completed and registered:', uploaded.public_id);
+        await loadGallery();
       } catch (err) {
-        toast('Upload failed', 'error');
+        errorLog('Upload pipeline failed:', err);
+        toast(err.message || 'Upload failed. Check the browser console for details.', 'error');
       } finally {
         btn.disabled = false;
         $('progressWrap').classList.add('hidden');
+      $('progressBar').style.width = '0%';
+      $('progressPercent').textContent = '0%';
       }
     });
   }
