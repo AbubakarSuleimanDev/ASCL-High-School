@@ -85,23 +85,40 @@
     render();
   }
 
-  // Retry one failed delivery once. A full page reload naturally tries every
-  // catalogue item again; failures are not permanently saved in browser storage.
+  // Register load handlers BEFORE assigning src. This prevents fast/cached
+  // failures from escaping the handler. One cache-busted retry is attempted.
+  // Failure state stays in memory only, so a page reload naturally retries.
   function watchMediaLoad(media, item, context = 'gallery') {
     let retried = false;
+
+    const onLoad = () => {
+      media.style.visibility = '';
+      media.removeAttribute('aria-hidden');
+    };
+
     const onError = () => {
+      media.style.visibility = 'hidden';
+      media.setAttribute('aria-hidden', 'true');
+
       if (!retried) {
         retried = true;
         warn('Media load failed; retrying once:', { publicId: item.publicId, context });
         media.removeEventListener('error', onError);
-        if (media.tagName === 'VIDEO') media.pause();
-        media.removeAttribute('src');
-        if (media.tagName === 'VIDEO') media.load();
+        if (media.tagName === 'VIDEO') {
+          media.pause();
+          media.removeAttribute('src');
+          media.load();
+        } else {
+          media.removeAttribute('src');
+        }
 
         setTimeout(() => {
           if (!media.isConnected) return;
           media.addEventListener('error', onError);
-          media.src = item.secureUrl;
+          media.addEventListener('load', onLoad, { once: true });
+          const retryUrl = new URL(item.secureUrl, window.location.href);
+          retryUrl.searchParams.set('__cr_retry', String(Date.now()));
+          media.src = retryUrl.href;
           if (media.tagName === 'VIDEO') media.load();
         }, 1200);
         return;
@@ -130,6 +147,9 @@
     };
 
     media.addEventListener('error', onError);
+    media.addEventListener('load', onLoad, { once: true });
+    media.src = item.secureUrl;
+    if (media.tagName === 'VIDEO') media.load();
   }
 
   function pauseGalleryVideos() {
@@ -209,7 +229,6 @@
 
       if (item.resourceType === 'video') {
         const video = document.createElement('video');
-        video.src = item.secureUrl;
         video.muted = true;
         video.playsInline = true;
         video.loop = true;
@@ -218,7 +237,6 @@
         videoObserver.observe(video);
       } else {
         const img = document.createElement('img');
-        img.src = item.secureUrl;
         img.alt = item.title || 'Photo';
         img.loading = 'lazy';
         watchMediaLoad(img, item, 'gallery');
@@ -265,14 +283,12 @@
     let media;
     if (item.resourceType === 'video') {
       media = document.createElement('video');
-      media.src = item.secureUrl;
       media.controls = true;
       media.autoplay = true;
       media.playsInline = true;
       watchMediaLoad(media, item, 'viewer');
     } else {
       media = document.createElement('img');
-      media.src = item.secureUrl;
       media.alt = item.title || 'Photo';
       watchMediaLoad(media, item, 'viewer');
     }
