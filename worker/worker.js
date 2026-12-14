@@ -30,7 +30,8 @@ async function inspectCloudinaryAsset(env, resourceType, publicId) {
 
     const asset = await res.json();
     if (!asset || asset.public_id !== publicId) return { status: 'error', httpStatus: 200 };
-    if (asset.status && asset.status !== 'active') return { status: 'missing' };
+    if (asset.status === 'deleted' || asset.status === 'not_found') return { status: 'missing' };
+    if (asset.status && asset.status !== 'active') return { status: 'error', httpStatus: 200 };
 
     return { status: 'found', asset };
   } catch (error) {
