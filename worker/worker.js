@@ -18,14 +18,144 @@ async function cloudinaryAsset(env, resourceType, publicId) {
   if (!res.ok) return { error: `Cloudinary verification failed with status ${res.status}. Check the Worker API credentials.` };
   return { asset: await res.json() };
 }
+
+async function inspectCloudinaryAsset(env, resourceType, publicId) {
+  const url = `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/resources/${resourceType}/upload/${cloudinaryPathId(publicId)}`;
+
+  try {
+    const res = await fetch(url, { headers: { authorization: cloudinaryAuth(env) } });
+    if (res.status === 404) return { status: 'missing' };
+    if (res.status === 420 || res.status === 429) return { status: 'rate_limited', httpStatus: res.status };
+    if (!res.ok) return { status: 'error', httpStatus: res.status };
+
+    const asset = await res.json();
+    if (!asset || asset.public_id !== publicId) return { status: 'error', httpStatus: 200 };
+    if (asset.status && asset.status !== 'active') return { status: 'missing' };
+
+    return { status: 'found', asset };
+  } catch (error) {
+    return { status: 'error', message: error?.message || 'Cloudinary request failed.' };
+  }
+}
+
+function thumbnailUrlFor(resourceType, secureUrl) {
+  if (resourceType !== 'video') return secureUrl;
+  return secureUrl
+    .replace('/video/upload/', '/video/upload/so_0/')
+    .replace(/\\.(mp4|webm)(\\?.*)?$/i, '.jpg');
+}
+
+// Existing catalogue entries are checked gradually to stay within Cloudinary's
+// Admin API rate limit and Cloudflare's Free Worker subrequest allowance.
+const RECONCILE_BATCH_SIZE = 20;
+const RECONCILE_INTERVAL_MS = 36 * 60 * 60 * 1000;
+
+async function reconcileOneRecord(env, key, record) {
+  const checkedAt = new Date().toISOString();
+  const currentType = record.resourceType;
+  const current = await inspectCloudinaryAsset(env, currentType, record.publicId);
+
+  if (current.status === 'found') {
+    const secureUrl = current.asset.secure_url || record.secureUrl;
+    const updated = {
+      ...record,
+      secureUrl,
+      createdAt: current.asset.created_at || record.createdAt
+    };
+    if (currentType === 'video' && current.asset.secure_url) {
+      updated.thumbnailUrl = thumbnailUrlFor('video', current.asset.secure_url);
+    }
+    await env.GALLERY_ASSETS.put(key, JSON.stringify(updated), {
+      metadata: { cloudinaryCheckedAt: checkedAt }
+    });
+    return 'verified';
+  }
+
+  if (current.status === 'rate_limited' || current.status === 'error') return 'blocked';
+
+  // A record with the wrong resource type must not be deleted just because its
+  // first lookup returned 404. Check the other supported type before cleanup.
+  const alternateType = currentType === 'image' ? 'video' : 'image';
+  const alternate = await inspectCloudinaryAsset(env, alternateType, record.publicId);
+
+  if (alternate.status === 'found') {
+    const secureUrl = alternate.asset.secure_url || record.secureUrl;
+    const updated = {
+      ...record,
+      resourceType: alternateType,
+      secureUrl,
+      thumbnailUrl: thumbnailUrlFor(alternateType, secureUrl),
+      createdAt: alternate.asset.created_at || record.createdAt
+    };
+    await env.GALLERY_ASSETS.put(key, JSON.stringify(updated), {
+      metadata: { cloudinaryCheckedAt: checkedAt }
+    });
+    return 'corrected';
+  }
+
+  if (alternate.status === 'missing') {
+    await env.GALLERY_ASSETS.delete(key);
+    return 'removed';
+  }
+
+  return 'blocked';
+}
+
+async function reconcileGalleryAssets(env) {
+  const listed = await env.GALLERY_ASSETS.list({ prefix: 'asset:', limit: 1000 });
+  const now = Date.now();
+
+  const candidates = listed.keys
+    .map((key) => {
+      const rawCheckedAt = key.metadata?.cloudinaryCheckedAt;
+      const parsed = rawCheckedAt ? Date.parse(rawCheckedAt) : 0;
+      return { key, checkedAt: Number.isFinite(parsed) ? parsed : 0 };
+    })
+    .filter((entry) => !entry.checkedAt || now - entry.checkedAt >= RECONCILE_INTERVAL_MS)
+    .sort((a, b) => a.checkedAt - b.checkedAt)
+    .slice(0, RECONCILE_BATCH_SIZE);
+
+  const totals = { checked: 0, removed: 0, corrected: 0, blocked: 0 };
+
+  for (const entry of candidates) {
+    const record = await env.GALLERY_ASSETS.get(entry.key.name, 'json');
+    if (!record || !validPublicId(record.publicId) || !['image', 'video'].includes(record.resourceType)) {
+      continue;
+    }
+
+    const result = await reconcileOneRecord(env, entry.key.name, record);
+    totals.checked += 1;
+    if (result === 'removed') totals.removed += 1;
+    else if (result === 'corrected') totals.corrected += 1;
+    else if (result === 'blocked') {
+      totals.blocked += 1;
+      // Stop on credentials, connectivity, or rate-limit errors. Do not treat
+      // an uncertain result as proof that an asset has been deleted.
+      break;
+    }
+  }
+
+  console.info('[Cruise Republic Worker] Cloudinary catalogue reconciliation:', totals);
+  return totals;
+}
 async function deleteCloudinaryAsset(env, resourceType, publicId) {
   const url = `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/resources/${resourceType}/upload`;
   const res = await fetch(url, { method: 'DELETE', headers: { authorization: cloudinaryAuth(env), 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ 'public_ids[]': publicId, invalidate: 'true' }) });
+  // Deletion is idempotent: an asset already removed directly in Cloudinary
+  // is also considered successfully absent, so its KV record can be removed.
+  if (res.status === 404) return true;
   if (!res.ok) return false;
   const data = await res.json();
   return data.deleted && data.deleted[publicId] === 'deleted';
 }
 export default {
+  async scheduled(controller, env) {
+    console.info('[Cruise Republic Worker] Scheduled Cloudinary catalogue check started:', {
+      cron: controller.cron,
+      scheduledTime: controller.scheduledTime
+    });
+    await reconcileGalleryAssets(env);
+  },
   async fetch(request, env) {
     const origin = env.ALLOWED_ORIGIN || '*';
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '86400' } });
@@ -71,7 +201,9 @@ export default {
           title: cleanText(body.title, 80), caption: cleanText(body.caption, 240), uploader: cleanText(body.uploader, 48) || 'Community member',
           createdAt: asset.created_at, ownerHash: await sha256(body.ownerToken)
         };
-        await env.GALLERY_ASSETS.put(recordKey, JSON.stringify(record));
+        await env.GALLERY_ASSETS.put(recordKey, JSON.stringify(record), {
+          metadata: { cloudinaryCheckedAt: new Date().toISOString() }
+        });
         console.info('[Cruise Republic Worker] Asset registered successfully:', { publicId, resourceType });
         const { ownerHash, ...publicRecord } = record;
         return response({ item: publicRecord }, 201, origin);
