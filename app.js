@@ -91,6 +91,9 @@
   function watchMediaLoad(media, item, context = 'gallery') {
     let retried = false;
 
+    // Images emit "load"; videos emit "loadeddata" when a usable frame
+    // is decoded. Listening for "load" on a video misses successful playback.
+    const successEvent = media.tagName === 'VIDEO' ? 'loadeddata' : 'load';
     const onLoad = () => {
       media.style.visibility = '';
       media.removeAttribute('aria-hidden');
@@ -115,7 +118,7 @@
         setTimeout(() => {
           if (!media.isConnected) return;
           media.addEventListener('error', onError);
-          media.addEventListener('load', onLoad, { once: true });
+          media.addEventListener(successEvent, onLoad, { once: true });
           const retryUrl = new URL(item.secureUrl, window.location.href);
           retryUrl.searchParams.set('__cr_retry', String(Date.now()));
           media.src = retryUrl.href;
@@ -129,6 +132,21 @@
         context,
         mediaError: media.tagName === 'VIDEO' ? (media.error?.message || media.error?.code) : 'image load error'
       });
+
+      // Ask the Worker to verify the asset against Cloudinary. Only the Worker
+      // removes the KV record, and only after both resource types confirm 404.
+      // A network/CDN failure never becomes proof that an asset was deleted.
+      if (item.publicId && ['image', 'video'].includes(item.resourceType)) {
+        api('/api/verify', {
+          method: 'POST',
+          body: JSON.stringify({ publicId: item.publicId, resourceType: item.resourceType })
+        }).then(async (res) => {
+          const result = await res.json().catch(() => ({}));
+          if (!res.ok) warn('Cloudinary verification was inconclusive; record retained:', item.publicId, result.message);
+          else if (result.status === 'missing') debug('Confirmed missing asset removed from catalogue:', item.publicId);
+          else debug('Cloudinary confirms asset exists; hiding failed delivery for this page view:', item.publicId);
+        }).catch((err) => warn('Could not verify failed media with Worker:', item.publicId, err));
+      }
 
       if (context === 'viewer') {
         markMediaUnavailable(item);
@@ -147,7 +165,7 @@
     };
 
     media.addEventListener('error', onError);
-    media.addEventListener('load', onLoad, { once: true });
+    media.addEventListener(successEvent, onLoad, { once: true });
     media.src = item.secureUrl;
     if (media.tagName === 'VIDEO') media.load();
   }
@@ -232,6 +250,8 @@
         video.muted = true;
         video.playsInline = true;
         video.loop = true;
+        video.preload = 'metadata';
+        if (item.thumbnailUrl) video.poster = item.thumbnailUrl;
         watchMediaLoad(video, item, 'gallery');
         thumb.append(video);
         videoObserver.observe(video);
