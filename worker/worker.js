@@ -42,7 +42,7 @@ function thumbnailUrlFor(resourceType, secureUrl) {
   if (resourceType !== 'video') return secureUrl;
   return secureUrl
     .replace('/video/upload/', '/video/upload/so_0/')
-    .replace(/\\.(mp4|webm)(\\?.*)?$/i, '.jpg');
+    .replace(/\.(mp4|webm)(\?.*)?$/i, '.jpg');
 }
 
 // Existing catalogue entries are checked gradually to stay within Cloudinary's
