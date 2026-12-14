@@ -59,6 +59,11 @@ export default {
         const expectedFolder = env.ASSET_FOLDER || 'harazimiyya-gallery';
         if (!asset) { console.warn('[Cruise Republic Worker] Cloudinary asset not found:', publicId); return response({ message: 'Cloudinary could not find this upload.' }, 400, origin); }
         if (asset.resource_type !== resourceType) { console.warn('[Cruise Republic Worker] Resource type mismatch:', { expected: resourceType, actual: asset.resource_type }); return response({ message: `Cloudinary reports this upload as ${asset.resource_type}, not ${resourceType}.` }, 400, origin); }
+        const maxFileSizeBytes = 50 * 1024 * 1024;
+        if (Number(asset.bytes) > maxFileSizeBytes) {
+          console.warn('[Cruise Republic Worker] Upload rejected: file exceeds the 50 MB limit.', { publicId, bytes: asset.bytes });
+          return response({ message: 'File is too large. Maximum size is 50 MB.' }, 413, origin);
+        }
         if (asset.asset_folder !== expectedFolder) { console.warn('[Cruise Republic Worker] Asset folder mismatch:', { actual: asset.asset_folder || '', expected: expectedFolder }); return response({ message: `Cloudinary asset folder is "${asset.asset_folder || ''}"; expected "${expectedFolder}".` }, 400, origin); }
         const record = {
           publicId, resourceType, secureUrl: asset.secure_url,
