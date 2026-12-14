@@ -46,6 +46,13 @@ export default {
           console.warn('[Cruise Republic Worker] Registration rejected: invalid upload details.', { publicIdValid: validPublicId(publicId), resourceType, ownerTokenLength: typeof body.ownerToken === 'string' ? body.ownerToken.length : 0 });
           return response({ message: 'Invalid upload details.' }, 400, origin);
         }
+        const recordKey = `asset:${publicId}`;
+        const existingRecord = await env.GALLERY_ASSETS.get(recordKey, 'json');
+        if (existingRecord) {
+          console.warn('[Cruise Republic Worker] Duplicate registration prevented:', publicId);
+          return response({ message: 'This media item is already registered.' }, 409, origin);
+        }
+
         const lookup = await cloudinaryAsset(env, resourceType, publicId);
         if (lookup.error) { console.error('[Cruise Republic Worker] Cloudinary verification failed:', lookup.error); return response({ message: lookup.error }, 502, origin); }
         const asset = lookup.asset;
@@ -59,7 +66,7 @@ export default {
           title: cleanText(body.title, 80), caption: cleanText(body.caption, 240), uploader: cleanText(body.uploader, 48) || 'Community member',
           createdAt: asset.created_at, ownerHash: await sha256(body.ownerToken)
         };
-        await env.GALLERY_ASSETS.put(`asset:${publicId}`, JSON.stringify(record));
+        await env.GALLERY_ASSETS.put(recordKey, JSON.stringify(record));
         console.info('[Cruise Republic Worker] Asset registered successfully:', { publicId, resourceType });
         const { ownerHash, ...publicRecord } = record;
         return response({ item: publicRecord }, 201, origin);
