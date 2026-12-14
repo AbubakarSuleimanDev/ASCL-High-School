@@ -422,7 +422,8 @@
         }
 
         ownerTokens[uploaded.public_id] = token;
-        if (!saveOwnerTokens()) {
+        const ownershipSaved = saveOwnerTokens();
+        if (!ownershipSaved) {
           toast('Posted, but this browser could not save your delete permission. Keep this browser data intact.', 'error');
         }
 
@@ -433,7 +434,7 @@
         state.selectedFile = null;
         $('filePicked').classList.add('hidden');
         $('fileLabel').textContent = 'Select Media';
-        if (saveOwnerTokens()) toast('Posted successfully!');
+        if (ownershipSaved) toast('Posted successfully!');
         debug('Upload completed and registered:', uploaded.public_id);
         await loadGallery();
       } catch (err) {
