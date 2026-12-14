@@ -10,3 +10,6 @@ id = "e2623ea016a741c0b53688fb0d7738bd"
 CLOUDINARY_CLOUD_NAME = "vtfxzthy"
 ALLOWED_ORIGIN = "*"
 ASSET_FOLDER = "harazimiyya-gallery"
+
+[triggers]
+crons = ["*/15 * * * *"]
