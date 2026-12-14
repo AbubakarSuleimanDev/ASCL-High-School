@@ -169,6 +169,73 @@ export default {
         console.info('[Cruise Republic Worker] Gallery catalogue loaded:', { listed: listed.keys.length, validRecords: items.length });
         return response({ items }, 200, origin);
       }
+      if (request.method === 'POST' && url.pathname === '/api/verify') {
+        const body = await request.json();
+        const publicId = normalizePublicId(cleanText(body.publicId, 200));
+        const requestedType = body.resourceType;
+
+        if (!validPublicId(publicId) || !['image', 'video'].includes(requestedType)) {
+          return response({ message: 'Invalid media verification request.' }, 400, origin);
+        }
+
+        const key = `asset:${publicId}`;
+        const record = await env.GALLERY_ASSETS.get(key, 'json');
+        if (!record) return response({ status: 'missing' }, 200, origin);
+
+        // Trust the stored resource type, not the browser's claim.
+        const currentType = ['image', 'video'].includes(record.resourceType)
+          ? record.resourceType
+          : requestedType;
+        const current = await inspectCloudinaryAsset(env, currentType, publicId);
+
+        if (current.status === 'found') {
+          const secureUrl = current.asset.secure_url || record.secureUrl;
+          const updated = {
+            ...record,
+            resourceType: currentType,
+            secureUrl,
+            thumbnailUrl: thumbnailUrlFor(currentType, secureUrl),
+            createdAt: current.asset.created_at || record.createdAt
+          };
+          await env.GALLERY_ASSETS.put(key, JSON.stringify(updated), {
+            metadata: { cloudinaryCheckedAt: new Date().toISOString() }
+          });
+          return response({ status: 'found' }, 200, origin);
+        }
+
+        if (current.status === 'error' || current.status === 'rate_limited') {
+          return response({ status: 'unknown', message: 'Cloudinary could not verify this media right now. The gallery record was retained.' }, 503, origin);
+        }
+
+        // Cloudinary may report an asset under the other resource type.
+        const alternateType = currentType === 'image' ? 'video' : 'image';
+        const alternate = await inspectCloudinaryAsset(env, alternateType, publicId);
+
+        if (alternate.status === 'found') {
+          const secureUrl = alternate.asset.secure_url || record.secureUrl;
+          const updated = {
+            ...record,
+            resourceType: alternateType,
+            secureUrl,
+            thumbnailUrl: thumbnailUrlFor(alternateType, secureUrl),
+            createdAt: alternate.asset.created_at || record.createdAt
+          };
+          await env.GALLERY_ASSETS.put(key, JSON.stringify(updated), {
+            metadata: { cloudinaryCheckedAt: new Date().toISOString() }
+          });
+          return response({ status: 'found', correctedResourceType: alternateType }, 200, origin);
+        }
+
+        if (alternate.status === 'error' || alternate.status === 'rate_limited') {
+          return response({ status: 'unknown', message: 'Cloudinary verification was inconclusive. The gallery record was retained.' }, 503, origin);
+        }
+
+        // Both resource types returned confirmed 404/missing.
+        await env.GALLERY_ASSETS.delete(key);
+        console.info('[Cruise Republic Worker] Confirmed missing Cloudinary asset removed:', publicId);
+        return response({ status: 'missing' }, 200, origin);
+      }
+
       if (request.method === 'POST' && url.pathname === '/api/register') {
         const body = await request.json();
         const publicId = normalizePublicId(cleanText(body.publicId, 200)); const resourceType = body.resourceType;
