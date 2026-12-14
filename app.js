@@ -7,7 +7,7 @@
   const warn = (...args) => console.warn(LOG, ...args);
   const errorLog = (...args) => console.error(LOG, ...args);
   const $ = (id) => document.getElementById(id);
-  const state = { items: [], filter: 'all', search: '', selectedFile: null };
+  const state = { items: [], filter: 'all', search: '', selectedFile: null, unavailableMedia: new Set() };
   const OWNER_KEY = 'harazimiyya_owner_v1';
 
   // Browser storage can be unavailable or contain malformed data.
@@ -73,6 +73,65 @@
     });
   }, { threshold: 0.5 });
 
+  function mediaKey(item) {
+    return item.publicId || item.secureUrl;
+  }
+
+  function markMediaUnavailable(item) {
+    const key = mediaKey(item);
+    if (!key || state.unavailableMedia.has(key)) return;
+    state.unavailableMedia.add(key);
+    warn('Media is unavailable and will be skipped for this page view:', key);
+    render();
+  }
+
+  // Retry one failed delivery once. A full page reload naturally tries every
+  // catalogue item again; failures are not permanently saved in browser storage.
+  function watchMediaLoad(media, item, context = 'gallery') {
+    let retried = false;
+    const onError = () => {
+      if (!retried) {
+        retried = true;
+        warn('Media load failed; retrying once:', { publicId: item.publicId, context });
+        media.removeEventListener('error', onError);
+        if (media.tagName === 'VIDEO') media.pause();
+        media.removeAttribute('src');
+        if (media.tagName === 'VIDEO') media.load();
+
+        setTimeout(() => {
+          if (!media.isConnected) return;
+          media.addEventListener('error', onError);
+          media.src = item.secureUrl;
+          if (media.tagName === 'VIDEO') media.load();
+        }, 1200);
+        return;
+      }
+
+      errorLog('Media remained unavailable after retry:', {
+        publicId: item.publicId,
+        context,
+        mediaError: media.tagName === 'VIDEO' ? (media.error?.message || media.error?.code) : 'image load error'
+      });
+
+      if (context === 'viewer') {
+        markMediaUnavailable(item);
+        media.remove();
+        const fallback = document.createElement('p');
+        fallback.className = 'media-error-message';
+        fallback.textContent = 'This media is currently unavailable.';
+        $('viewerMedia').append(fallback);
+        $('viewerTitle').textContent = 'Media unavailable';
+        $('viewerCaption').textContent = '';
+        $('viewerByline').textContent = '';
+        $('deleteItem').classList.add('hidden');
+      } else {
+        markMediaUnavailable(item);
+      }
+    };
+
+    media.addEventListener('error', onError);
+  }
+
   function pauseGalleryVideos() {
     $('galleryGrid').querySelectorAll('video').forEach((video) => video.pause());
   }
@@ -117,6 +176,7 @@
     const q = state.search.toLowerCase();
     const items = state.items.filter((item) =>
       item && item.secureUrl &&
+      !state.unavailableMedia.has(mediaKey(item)) &&
       (state.filter === 'all' || item.resourceType === state.filter) &&
       (!q || ((item.title || '') + ' ' + (item.caption || '')).toLowerCase().includes(q))
     );
@@ -153,11 +213,7 @@
         video.muted = true;
         video.playsInline = true;
         video.loop = true;
-        video.addEventListener('error', () => errorLog('Video failed to load:', {
-          publicId: item.publicId,
-          url: item.secureUrl,
-          mediaError: video.error?.message || video.error?.code
-        }));
+        watchMediaLoad(video, item, 'gallery');
         thumb.append(video);
         videoObserver.observe(video);
       } else {
@@ -165,10 +221,7 @@
         img.src = item.secureUrl;
         img.alt = item.title || 'Photo';
         img.loading = 'lazy';
-        img.addEventListener('error', () => errorLog('Image failed to load:', {
-          publicId: item.publicId,
-          url: item.secureUrl
-        }));
+        watchMediaLoad(img, item, 'gallery');
         thumb.append(img);
       }
 
@@ -216,14 +269,12 @@
       media.controls = true;
       media.autoplay = true;
       media.playsInline = true;
-      media.addEventListener('error', () => errorLog('Viewer video failed to load:', {
-        publicId: item.publicId,
-        mediaError: media.error?.message || media.error?.code
-      }));
+      watchMediaLoad(media, item, 'viewer');
     } else {
       media = document.createElement('img');
       media.src = item.secureUrl;
       media.alt = item.title || 'Photo';
+      watchMediaLoad(media, item, 'viewer');
     }
 
     $('viewerMedia').append(media);
